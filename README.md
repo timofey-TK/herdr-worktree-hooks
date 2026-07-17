@@ -14,13 +14,14 @@ No runtime dependencies: Python 3.11+ standard library only, no build step.
 ## Install
 
 ```bash
-herdr plugin install <owner>/herdr-worktree-hooks
+herdr plugin install timofey-TK/herdr-worktree-hooks
 ```
 
 Local development:
 
 ```bash
-git clone <repo> && herdr plugin link "$PWD/herdr-worktree-hooks"
+git clone https://github.com/timofey-TK/herdr-worktree-hooks
+herdr plugin link "$PWD/herdr-worktree-hooks"
 ```
 
 ## Configure
