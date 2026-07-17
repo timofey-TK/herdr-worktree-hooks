@@ -1,0 +1,31 @@
+id = "worktree-hooks"
+name = "Worktree Hooks"
+version = "0.1.0"
+min_herdr_version = "0.7.0"
+description = "Run custom setup/teardown commands when herdr worktrees are created or removed"
+platforms = ["linux", "macos"]
+
+# Setup runs in a visible split pane inside the new worktree's workspace, so a slow
+# `uv sync` shows progress and failures stay on screen.
+[[events]]
+on = "worktree.created"
+command = ["python3", "wthooks.py", "event-created"]
+
+# Teardown runs inline: by the time this fires the checkout and its workspace are gone,
+# so there is no pane to run in. Output goes to `herdr plugin log list`.
+[[events]]
+on = "worktree.removed"
+command = ["python3", "wthooks.py", "event-removed"]
+
+[[actions]]
+id = "run-setup"
+title = "Worktree: run setup commands"
+contexts = ["workspace"]
+command = ["python3", "wthooks.py", "action-run-setup"]
+
+# Pane cwd is the worktree checkout; the runner re-derives repo and branch from it.
+[[panes]]
+id = "setup"
+title = "worktree setup"
+placement = "split"
+command = ["bash", "-c", "exec python3 \"$HERDR_PLUGIN_ROOT/wthooks.py\" run-setup"]

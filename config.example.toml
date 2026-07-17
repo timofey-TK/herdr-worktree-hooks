@@ -1,0 +1,29 @@
+# Copy to: $(herdr plugin config-dir worktree-hooks)/config.toml
+#
+# Lookup order per repo: [repo."<absolute path>"] -> [repo."<repo name>"] -> [default].
+# The first match wins outright; sections do not merge.
+#
+# Every string runs through `bash -c`, so pipes, &&, and quoting all work.
+# Tokens: {worktree_path} {branch} {branch_slug} {repo_root} {repo_name} {workspace_id}
+# Same values as env vars: $WT_WORKTREE_PATH $WT_BRANCH $WT_BRANCH_SLUG
+#                          $WT_REPO_ROOT $WT_REPO_NAME $WT_WORKSPACE_ID
+
+[default]
+created = []
+removed = []
+
+[repo."chat-bot-pipecat"]
+# cwd is the new checkout. Runs in a split pane so you see uv sync progress.
+created = [
+  "cp {repo_root}/.env .env",
+  "uv sync --locked --group dev --all-extras",
+]
+# cwd is the main repo: the checkout is already deleted when this fires.
+removed = [
+  "echo 'cleaned up {branch}'",
+]
+
+# silent = true runs `created` inline (output -> herdr plugin log) instead of a pane.
+[repo."/home/timofey/Documents/some-other-repo"]
+silent = true
+created = ["cp {repo_root}/.env .env"]
