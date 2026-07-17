@@ -1,7 +1,7 @@
 # Worktree Hooks
 
 A [herdr](https://herdr.dev) plugin that runs your own commands when a herdr worktree is
-created or removed. Copy `.env` files, install deps, bootstrap services, tear down
+created, opened, or removed. Copy `.env` files, install deps, bootstrap services, tear down
 containers — whatever a fresh checkout needs before it is useful.
 
 herdr's built-in worktree support (`herdr worktree create/open/remove`) has no hook system:
@@ -37,6 +37,9 @@ created = [
   "cp {repo_root}/.env .env",
   "uv sync --locked --all-extras",
 ]
+opened = [
+  "test -f .env || cp {repo_root}/.env .env",
+]
 removed = [
   "docker rm -f devdb-{branch_slug} 2>/dev/null || true",
 ]
@@ -55,7 +58,7 @@ quoting work as usual. The same values are exported as environment variables.
 
 | Token | Env var | Value |
 | --- | --- | --- |
-| `{worktree_path}` | `$WT_WORKTREE_PATH` | the checkout that was created/removed |
+| `{worktree_path}` | `$WT_WORKTREE_PATH` | the checkout that was created/opened/removed |
 | `{branch}` | `$WT_BRANCH` | `fix/VB-123-thing` |
 | `{branch_slug}` | `$WT_BRANCH_SLUG` | `fix-VB-123-thing`, safe for container/volume names |
 | `{repo_root}` | `$WT_REPO_ROOT` | the main checkout |
@@ -72,16 +75,24 @@ error on screen until you press Enter. Focus never leaves the pane you were work
 Set `silent = true` in a repo section to run `created` inline instead — better for hooks
 that finish instantly, where a pane is just flicker. Output then goes to the plugin log.
 
+**`opened`** runs the same way as `created`, but for a checkout that already existed and was
+not open in herdr: after a herdr restart, or for a worktree made by hand with `git worktree
+add`, which emits no `created` event. Re-focusing a worktree that is already open runs
+nothing. Since a checkout can be opened many times, keep these commands idempotent and
+cheap — `test -f .env || cp {repo_root}/.env .env` belongs here, a full dependency install
+does not.
+
 **`removed`** always runs inline, because the checkout and its workspace are gone by the time
 the event fires. cwd is the main repo, and `{worktree_path}` points at a directory that no
 longer exists — use it for external cleanup keyed by branch, not for touching the checkout.
 
-Both hooks are also invocable by hand: right-click a workspace and pick
-**Worktree: run setup commands** (or `herdr plugin action invoke run-setup --plugin
-worktree-hooks`) to re-run `created` against the current worktree after editing config.
+Setup is also invocable by hand: right-click a workspace and pick **Worktree: run setup
+commands** (or `herdr plugin action invoke run-setup --plugin worktree-hooks`) to re-run
+`created` against the current worktree after editing config.
 
 Hooks fire on herdr's own worktree operations — the sidebar actions and `herdr worktree
-create/remove`. A plain `git worktree add` in a shell emits no herdr event and runs nothing.
+create/open/remove`. A worktree added straight from a shell with `git worktree add` emits no
+herdr event, so nothing runs until you open it in herdr, which fires `opened`.
 
 ## Debugging
 

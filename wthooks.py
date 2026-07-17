@@ -2,10 +2,11 @@
 """herdr plugin: run user-configured commands when a worktree is created or removed.
 
 Subcommands (wired up in herdr-plugin.toml):
-  event-created     worktree.created hook -> opens the setup pane
-  event-removed     worktree.removed hook -> runs teardown inline
-  run-setup         setup pane entrypoint; cwd is the worktree checkout
-  action-run-setup  workspace action -> re-opens the setup pane on demand
+  event-created      worktree.created hook -> opens the setup pane
+  event-opened       worktree.opened hook -> opens the setup pane
+  event-removed      worktree.removed hook -> runs teardown inline
+  run-setup [hook]   setup pane entrypoint; cwd is the worktree checkout
+  action-run-setup   workspace action -> re-opens the setup pane on demand
 """
 
 import json
@@ -123,7 +124,7 @@ def first_pane(workspace_id):
     return panes[0]["pane_id"] if panes else None
 
 
-def open_setup_pane(workspace_id, cwd, target_pane=None):
+def open_setup_pane(workspace_id, cwd, target_pane=None, entrypoint="setup"):
     target_pane = target_pane or first_pane(workspace_id)
     if not target_pane:
         log("worktree-hooks: no pane to split; skipping setup pane")
@@ -132,7 +133,7 @@ def open_setup_pane(workspace_id, cwd, target_pane=None):
         [
             HERDR, "plugin", "pane", "open",
             "--plugin", PLUGIN_ID,
-            "--entrypoint", "setup",
+            "--entrypoint", entrypoint,
             "--placement", "split",
             "--direction", "down",
             "--target-pane", target_pane,
@@ -171,7 +172,8 @@ def repo_facts(checkout):
     return repo_root, (Path(repo_root).name if repo_root else ""), branch
 
 
-def cmd_event_created():
+def checkout_event(hook, entrypoint):
+    """Shared path for created/opened: both hand us a live checkout and its workspace."""
     data = event_data()
     worktree = data.get("worktree") or {}
     workspace = data.get("workspace") or {}
@@ -185,15 +187,27 @@ def cmd_event_created():
     repo_root = ws_worktree.get("repo_root") or ""
     repo_name = ws_worktree.get("repo_name") or ""
     cfg = load_config()
-    if not commands_for(cfg, "created", repo_root, repo_name):
+    commands = commands_for(cfg, hook, repo_root, repo_name)
+    if not commands:
         return 0
 
     # Fast hooks (a bare `cp .env`) do not deserve a pane; run them inline instead.
     if repo_section(cfg, repo_root, repo_name).get("silent"):
         variables = build_vars(checkout, worktree.get("branch") or "", repo_root, repo_name, workspace_id)
-        return run_commands(commands_for(cfg, "created", repo_root, repo_name), variables, checkout)
+        return run_commands(commands, variables, checkout)
 
-    return open_setup_pane(workspace_id, checkout)
+    return open_setup_pane(workspace_id, checkout, entrypoint=entrypoint)
+
+
+def cmd_event_created():
+    return checkout_event("created", "setup")
+
+
+def cmd_event_opened():
+    # already_open means herdr only re-focused an existing workspace; nothing to set up.
+    if event_data().get("already_open"):
+        return 0
+    return checkout_event("opened", "setup-opened")
 
 
 def cmd_event_removed():
@@ -225,16 +239,17 @@ def cmd_event_removed():
 
 
 def cmd_run_setup():
+    hook = sys.argv[2] if len(sys.argv) > 2 else "created"
     checkout = os.getcwd()
     repo_root, repo_name, branch = repo_facts(checkout)
     cfg = load_config()
-    commands = commands_for(cfg, "created", repo_root, repo_name)
+    commands = commands_for(cfg, hook, repo_root, repo_name)
     if not commands:
-        log(f"{DIM}worktree-hooks: no `created` commands for {repo_name or checkout}{RESET}")
+        log(f"{DIM}worktree-hooks: no `{hook}` commands for {repo_name or checkout}{RESET}")
         return 0
 
     variables = build_vars(checkout, branch, repo_root, repo_name, os.environ.get("HERDR_WORKSPACE_ID", ""))
-    log(f"{DIM}worktree-hooks: {repo_name} · {branch}{RESET}")
+    log(f"{DIM}worktree-hooks: {hook} · {repo_name} · {branch}{RESET}")
     code = run_commands(commands, variables, checkout)
     if code == 0:
         log(f"{GREEN}✓ setup finished{RESET}")
@@ -264,6 +279,7 @@ def cmd_action_run_setup():
 
 COMMANDS = {
     "event-created": cmd_event_created,
+    "event-opened": cmd_event_opened,
     "event-removed": cmd_event_removed,
     "run-setup": cmd_run_setup,
     "action-run-setup": cmd_action_run_setup,

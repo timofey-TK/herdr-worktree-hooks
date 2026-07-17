@@ -10,6 +10,7 @@
 
 [default]
 created = []
+opened = []
 removed = []
 
 [repo."chat-bot-pipecat"]
@@ -17,6 +18,13 @@ removed = []
 created = [
   "cp {repo_root}/.env .env",
   "uv sync --locked --group dev --all-extras",
+]
+# Runs when an existing checkout is opened as a workspace but was not open before —
+# after a herdr restart, or for a worktree made by hand with `git worktree add`.
+# A plain re-focus of an already-open worktree runs nothing. Keep these idempotent and
+# cheap: this can fire many times over a checkout's life.
+opened = [
+  "test -f .env || cp {repo_root}/.env .env",
 ]
 # cwd is the main repo: the checkout is already deleted when this fires.
 removed = [

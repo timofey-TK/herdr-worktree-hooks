@@ -1,8 +1,8 @@
 id = "worktree-hooks"
 name = "Worktree Hooks"
-version = "0.1.0"
+version = "0.2.0"
 min_herdr_version = "0.7.0"
-description = "Run custom setup/teardown commands when herdr worktrees are created or removed"
+description = "Run custom setup/teardown commands when herdr worktrees are created, opened, or removed"
 platforms = ["linux", "macos"]
 
 # Setup runs in a visible split pane inside the new worktree's workspace, so a slow
@@ -10,6 +10,12 @@ platforms = ["linux", "macos"]
 [[events]]
 on = "worktree.created"
 command = ["python3", "wthooks.py", "event-created"]
+
+# Fires only for a checkout that exists but was not open in herdr; a plain re-focus
+# (already_open) is filtered out by the handler.
+[[events]]
+on = "worktree.opened"
+command = ["python3", "wthooks.py", "event-opened"]
 
 # Teardown runs inline: by the time this fires the checkout and its workspace are gone,
 # so there is no pane to run in. Output goes to `herdr plugin log list`.
@@ -24,8 +30,15 @@ contexts = ["workspace"]
 command = ["python3", "wthooks.py", "action-run-setup"]
 
 # Pane cwd is the worktree checkout; the runner re-derives repo and branch from it.
+# The hook name cannot be passed at open time, so each hook needs its own entrypoint.
 [[panes]]
 id = "setup"
 title = "worktree setup"
 placement = "split"
 command = ["bash", "-c", "exec python3 \"$HERDR_PLUGIN_ROOT/wthooks.py\" run-setup"]
+
+[[panes]]
+id = "setup-opened"
+title = "worktree setup"
+placement = "split"
+command = ["bash", "-c", "exec python3 \"$HERDR_PLUGIN_ROOT/wthooks.py\" run-setup opened"]
